@@ -1,0 +1,46 @@
+dotnet build
+dotnet run
+
+# Step 1: Login to Docker registry
+docker login docker-hosted.sebaoffice.ir
+
+# Step 2: Build the Docker image
+docker build -t docker-hosted.sebaoffice.ir/kss-person-service:latest .
+
+# Alternative: Build and push in one command (if using buildx)
+docker buildx build --push -t docker-hosted.sebaoffice.ir/kss-person-service:latest .
+
+# Step 3: Push the image to registry
+docker push docker-hosted.sebaoffice.ir/kss-person-service:latest
+
+# Step 4: Create namespace (if it doesn't exist)
+kubectl create namespace kss-person-service
+
+# Step 5: Deploy/restart the application
+kubectl rollout restart deployment/kss-person-service -n kss-person-service
+
+# Remember: Deploying to groups is a PRO-licensed feature. See https://links.sonatype.com/product-nexus-repository
+
+kubectl get pods -n kss-person-service 
+kubectl get secrets -n kss-person-service 
+kubectl get pvc -n kss-person-service 
+kubectl get configmaps -n kss-person-service 
+kubectl get ingress -n kss-person-service 
+kubectl get jobs -n kss-person-service 
+kubectl get cronjobs -n kss-person-service 
+kubectl get svc -n kss-person-service 
+kubectl get certificate -n kss-person-service 
+kubectl get sts -n kss-person-service 
+kubectl get networkpolicy -n kss-person-service 
+
+kubectl create secret docker-registry docker-secret \
+  --docker-server=docker-hosted.sebaoffice.ir \
+  --docker-username=YOUR_USERNAME \
+  --docker-password=YOUR_PASSWORD \
+  --namespace kss-person-service
+
+kubectl apply -f deployment.yaml -n kss-person-service
+
+kubectl delete networkpolicy kss-person-service-network-policy -n kss-person-service
+kubectl delete secrets docker-secret -n kss-person-service
+kubectl delete certificate kss-person-service-tls -n kss-person-service

@@ -25,6 +25,7 @@ namespace KSS.Api.Controller
 
         /// <summary>POST /Api/CompanyPerson/Assign — assign a person to a company.</summary>
         [HttpPost]
+        [HasPermission("Person.Information.Modify")]
         public async Task<ActionResult<CompanyPersonViewDto>> Assign([FromBody] CompanyPersonInsertDto dto)
         {
             var result = await _service.AssignAsync(dto, GetCallerPersonId());
@@ -33,6 +34,7 @@ namespace KSS.Api.Controller
 
         /// <summary>POST /Api/CompanyPerson/Unassign/{companyId}/{personId} — remove a person from a company.</summary>
         [HttpPost("{companyId}/{personId}")]
+        [HasPermission("Person.Information.Modify")]
         public async Task<ActionResult> Unassign(Guid companyId, Guid personId)
         {
             await _service.UnassignAsync(companyId, personId);

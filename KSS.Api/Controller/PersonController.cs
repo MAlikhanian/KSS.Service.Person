@@ -56,11 +56,24 @@ namespace KSS.Api.Controller
             return Ok(result);
         }
 
+        /// <summary>
+        /// PUT /Api/Person/UpsertTranslations — writes a person's names. Requires
+        /// Person.Information.Modify AND, like UpdateDto, Edit (level 2) on the person's
+        /// Information section; otherwise 403 before anything is written.
+        /// </summary>
         [HttpPut]
-        public async Task<ActionResult> UpsertTranslations([FromBody] UpsertTranslationsDto dto)
+        [HasPermission("Person.Information.Modify")]
+        public async Task<ActionResult> UpsertTranslations([FromBody] UpsertTranslationsDto dto, [FromServices] IAccessService accessService)
         {
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
+
+            var raw = User.FindFirst("personId")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (!Guid.TryParse(raw, out var callerId))
+                return Forbid();
+            var levels = await accessService.GetLevelsAsync(dto.PersonId, callerId);
+            if (levels.Information < 2)
+                return Forbid();
 
             await _personService.UpsertTranslationsAsync(dto);
             return NoContent();

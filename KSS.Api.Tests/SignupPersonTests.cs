@@ -102,23 +102,24 @@ namespace KSS.Api.Tests
         }
 
         [Fact]
-        public async Task Resolve_MatchPlaceholderDob_whatever_date_was_entered()
+        public async Task Resolve_Match_on_a_placeholder_birth_date()
         {
             var (svc, store) = Signup();
             var p = store.Add(PersonWith(Code, Placeholder));
             var r = await svc.ResolveAsync(Request(Code, Dob));
-            Assert.Equal(SignupResolveResult.MatchPlaceholderDob, r.Result);
+            Assert.Equal(SignupResolveResult.Match, r.Result);
             Assert.Equal(p.Id, r.PersonId);
         }
 
         [Fact]
-        public async Task Resolve_Mismatch_returns_no_person_id()
+        public async Task Resolve_Match_ignores_a_different_birth_date()
         {
+            // The match is on the national code alone: a different stored date still links.
             var (svc, store) = Signup();
-            store.Add(PersonWith(Code, new DateTime(1970, 5, 5)));
+            var p = store.Add(PersonWith(Code, new DateTime(1970, 5, 5)));
             var r = await svc.ResolveAsync(Request(Code, Dob));
-            Assert.Equal(SignupResolveResult.Mismatch, r.Result);
-            Assert.Null(r.PersonId);
+            Assert.Equal(SignupResolveResult.Match, r.Result);
+            Assert.Equal(p.Id, r.PersonId);
         }
 
         [Fact]
@@ -161,15 +162,16 @@ namespace KSS.Api.Tests
         }
 
         [Fact]
-        public async Task Resolve_requires_a_calendar_birth_date()
+        public async Task Resolve_needs_no_birth_date_and_ignores_any_sent()
         {
-            var (svc, _) = Signup();
-            Assert.Equal("VALIDATION_ERROR",
-                (await Assert.ThrowsAsync<BusinessRuleException>(() => svc.ResolveAsync(Request(Code, null)))).Message);
-            Assert.Equal("INVALID_DATE_OF_BIRTH",
-                (await Assert.ThrowsAsync<BusinessRuleException>(() => svc.ResolveAsync(Request(Code, Dob.AddHours(3))))).Message);
-            Assert.Equal("INVALID_DATE_OF_BIRTH",
-                (await Assert.ThrowsAsync<BusinessRuleException>(() => svc.ResolveAsync(Request(Code, DateTime.UtcNow.Date.AddDays(2))))).Message);
+            var (svc, store) = Signup();
+            var p = store.Add(PersonWith(Code, Dob));
+            foreach (var dob in new DateTime?[] { null, Dob.AddHours(3), DateTime.UtcNow.Date.AddDays(2) })
+            {
+                var r = await svc.ResolveAsync(Request(Code, dob));
+                Assert.Equal(SignupResolveResult.Match, r.Result);
+                Assert.Equal(p.Id, r.PersonId);
+            }
         }
 
         [Fact]
@@ -235,16 +237,15 @@ namespace KSS.Api.Tests
         // ── The create path (AddWithTranslation) ─────────────────────────────────
 
         [Fact]
-        public async Task Signup_create_requires_a_birth_date_and_writes_nothing_without_one()
+        public async Task Signup_create_without_a_birth_date_stores_the_placeholder()
         {
             var h = CreateHarness(companyId: null, callerPersonId: null);
-            var ex = await Assert.ThrowsAsync<BusinessRuleException>(() => h.Service.CreatePersonWithTranslationAsync(CreateRequest(Code, null)));
-            Assert.Equal("VALIDATION_ERROR", ex.Message);
-            Assert.Empty(h.Store.Items);
+            await h.Service.CreatePersonWithTranslationAsync(CreateRequest(Code, null));
+            Assert.Equal(Placeholder, Assert.Single(h.Store.Items).DateOfBirth);
         }
 
         [Fact]
-        public async Task Signup_create_stores_the_entered_birth_date_never_the_placeholder()
+        public async Task Signup_create_stores_an_entered_birth_date()
         {
             var h = CreateHarness(companyId: null, callerPersonId: null);
             await h.Service.CreatePersonWithTranslationAsync(CreateRequest(Code, Dob));
@@ -306,7 +307,7 @@ namespace KSS.Api.Tests
             var r = await signup.ResolveAsync(Request(Code, Dob));
             await signup.FillPlaceholderDobAsync(new FillPlaceholderDobRequestDto { PersonId = r.PersonId!.Value, DateOfBirth = Dob, UserId = Guid.NewGuid() });
 
-            Assert.Equal(SignupResolveResult.MatchPlaceholderDob, r.Result);
+            Assert.Equal(SignupResolveResult.Match, r.Result);
             Assert.Equal(p.Id, r.PersonId);
             Assert.Empty(h.CompanyPersons.Calls);
         }

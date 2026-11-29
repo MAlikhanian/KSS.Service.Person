@@ -249,11 +249,7 @@ namespace KSS.Service.Service
             nationalId = KSS.Helper.NationalCode.Canonicalize(nationalId)
                 ?? throw new KSS.Helper.BusinessRuleException("INVALID_NATIONAL_ID");
 
-            // A caller with no signed-in user is the Auth service's sign-up. Its birth date is
-            // the one the person entered, required: a sign-up never stores the placeholder, so a
-            // retry after a failed sign-up finds this person again with a matching date and links.
             var callerId = GetCallerPersonId();
-            var signupDateOfBirth = callerId.HasValue ? (DateTime?)null : SignupRules.RequireDateOfBirth(request.DateOfBirth);
 
             // Reject duplicates up-front, against the code and its leading-zero-stripped forms:
             // a person stored without her leading zeros is a duplicate here too, never created twice.
@@ -268,7 +264,7 @@ namespace KSS.Service.Service
                 SexId = request.SexId,
                 PreferredLanguageId = request.PreferredLanguageId,
                 NationalId = nationalId,
-                DateOfBirth = signupDateOfBirth ?? request.DateOfBirth ?? SignupRules.PlaceholderDateOfBirth,
+                DateOfBirth = request.DateOfBirth ?? SignupRules.PlaceholderDateOfBirth,
                 // Optional lookups: a 0 from the client means "unset" → store NULL
                 // (MaritalStatusId is FK-constrained, so a 0 would violate it).
                 BirthCountryId = NullIfZero(request.BirthCountryId),

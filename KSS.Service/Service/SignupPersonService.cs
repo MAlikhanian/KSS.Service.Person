@@ -26,10 +26,10 @@ namespace KSS.Service.Service
 
         public async Task<ResolveForSignupResultDto> ResolveAsync(ResolveForSignupRequestDto request)
         {
-            // Both inputs are checked before anything is read.
+            // The code is checked before anything is read. A birth date, if sent, is ignored:
+            // the match is on the national code alone.
             var code = NationalCode.Canonicalize(request.NationalId)
                 ?? throw new BusinessRuleException("INVALID_NATIONAL_ID");
-            var dateOfBirth = SignupRules.RequireDateOfBirth(request.DateOfBirth);
 
             // The code and its leading-zero-stripped forms: a person stored without her leading
             // zeros is the same person, never a reason to create a second one.
@@ -48,23 +48,8 @@ namespace KSS.Service.Service
             }
             else
             {
-                var person = candidates[0];
-                var stored = person.DateOfBirth.Date;
-                if (stored == SignupRules.PlaceholderDateOfBirth)
-                {
-                    result.Result = SignupResolveResult.MatchPlaceholderDob;
-                    result.PersonId = person.Id;
-                }
-                else if (stored == dateOfBirth)
-                {
-                    result.Result = SignupResolveResult.Match;
-                    result.PersonId = person.Id;
-                }
-                else
-                {
-                    // No person id and no hint of which field differed.
-                    result.Result = SignupResolveResult.Mismatch;
-                }
+                result.Result = SignupResolveResult.Match;
+                result.PersonId = candidates[0].Id;
             }
 
             _logger.LogInformation(

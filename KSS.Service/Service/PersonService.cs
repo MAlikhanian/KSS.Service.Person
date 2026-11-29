@@ -96,6 +96,36 @@ namespace KSS.Service.Service
                 .ToList();
         }
 
+        // ─── Raw-entity updates store only a canonical national code ───
+        // UpdateDto below never copies NationalId; these two write the whole entity. A code that
+        // is CHANGED is canonicalised (Persian digits would otherwise be stored as '?'); a code
+        // sent back exactly as stored is left alone, so editing other fields of a person whose
+        // stored code predates the check never fails on it.
+        public override void Update(Person item, bool saveChanges = true)
+        {
+            item.NationalId = CanonicalIfChanged(item);
+            base.Update(item, saveChanges);
+        }
+
+        public override void UpdateRange(IEnumerable<Person> items, bool saveChanges = true)
+        {
+            var list = items.ToList();
+            foreach (var item in list) item.NationalId = CanonicalIfChanged(item);
+            base.UpdateRange(list, saveChanges);
+        }
+
+        private string CanonicalIfChanged(Person item)
+        {
+            // A scalar projection: read without tracking, so the Update that follows can attach the item.
+            var stored = _personRepository.InitialIQueryable()
+                .Where(p => p.Id == item.Id)
+                .Select(p => p.NationalId)
+                .FirstOrDefault();
+            if (stored != null && stored == item.NationalId) return stored;
+            return KSS.Helper.NationalCode.Canonicalize(item.NationalId)
+                ?? throw new KSS.Helper.BusinessRuleException("INVALID_NATIONAL_ID");
+        }
+
         // ─── Lock NationalId on update — preserve existing value ───
         public override void UpdateDto(PersonDto item, bool saveChanges = true)
         {
@@ -215,12 +245,21 @@ namespace KSS.Service.Service
             if (string.IsNullOrEmpty(nationalId) || !NationalIdPattern.IsMatch(nationalId))
                 throw new KSS.Helper.BusinessRuleException("INVALID_NATIONAL_ID");
 
-            // Reject duplicate national IDs up-front so signup retries (after a
-            // previous run failed between Person insert and User insert in the
-            // Auth service) surface a clean DUPLICATE_NATIONAL_ID code instead
-            // of a unique-constraint exception out of EF.
-            var existing = await _personRepository.SingleOrDefaultAsync(p => p.NationalId == nationalId);
-            if (existing != null)
+            // The canonical form: a valid check digit and not one repeated digit.
+            nationalId = KSS.Helper.NationalCode.Canonicalize(nationalId)
+                ?? throw new KSS.Helper.BusinessRuleException("INVALID_NATIONAL_ID");
+
+            // A caller with no signed-in user is the Auth service's sign-up. Its birth date is
+            // the one the person entered, required: a sign-up never stores the placeholder, so a
+            // retry after a failed sign-up finds this person again with a matching date and links.
+            var callerId = GetCallerPersonId();
+            var signupDateOfBirth = callerId.HasValue ? (DateTime?)null : SignupRules.RequireDateOfBirth(request.DateOfBirth);
+
+            // Reject duplicates up-front, against the code and its leading-zero-stripped forms:
+            // a person stored without her leading zeros is a duplicate here too, never created twice.
+            // The unique index on NationalId is the backstop.
+            var variants = KSS.Helper.NationalCode.Variants(nationalId);
+            if (await _personRepository.CountAsync(p => variants.Contains(p.NationalId)) > 0)
                 throw new KSS.Helper.BusinessRuleException("DUPLICATE_NATIONAL_ID");
 
             var person = new Person
@@ -229,7 +268,7 @@ namespace KSS.Service.Service
                 SexId = request.SexId,
                 PreferredLanguageId = request.PreferredLanguageId,
                 NationalId = nationalId,
-                DateOfBirth = request.DateOfBirth ?? new DateTime(1990, 1, 1),
+                DateOfBirth = signupDateOfBirth ?? request.DateOfBirth ?? SignupRules.PlaceholderDateOfBirth,
                 // Optional lookups: a 0 from the client means "unset" → store NULL
                 // (MaritalStatusId is FK-constrained, so a 0 would violate it).
                 BirthCountryId = NullIfZero(request.BirthCountryId),
@@ -279,7 +318,6 @@ namespace KSS.Service.Service
             // Auto-grant Edit access on every section to creator (so they can see/edit the new person).
             // The creator is automatically the owner anyway via personId == callerId, but we also
             // emit explicit rows to keep the access table self-describing.
-            var callerId = GetCallerPersonId();
             if (callerId.HasValue && callerId.Value != person.Id)
             {
                 foreach (var sectionId in new byte[] { AccessSectionId.Information, AccessSectionId.Assets, AccessSectionId.Access, AccessSectionId.Security })

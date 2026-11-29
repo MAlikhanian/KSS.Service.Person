@@ -17,6 +17,7 @@ namespace KSS.Api.ServiceExtention
 
             services.AddScoped<IPersonRepository, PersonRepository>();
             services.AddScoped<IPersonService, PersonService>();
+            services.AddScoped<ISignupPersonService, SignupPersonService>();
             services.AddScoped<IPersonAccessChecker, PersonAccessChecker>();
             services.AddScoped<ISexRepository, SexRepository>();
             services.AddScoped<ISexService, SexService>();

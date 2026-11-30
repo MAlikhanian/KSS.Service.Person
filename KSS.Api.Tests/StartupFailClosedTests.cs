@@ -59,6 +59,18 @@ namespace KSS.Api.Tests
         }
 
         [Fact]
+        public async Task Through_Startup_FillPlaceholderDob_refuses_everyone_and_does_no_work()
+        {
+            FakeSignup.FillCalls = 0;
+            var body = "{\"personId\":\"" + Guid.NewGuid() + "\",\"dateOfBirth\":\"1985-03-21\",\"userId\":\"" + Guid.NewGuid() + "\"}";
+
+            Assert.Equal(StatusCodes.Status403Forbidden, await Send(HttpMethods.Post, "/Api/Person/FillPlaceholderDob", token: null, body));
+            Assert.Equal(StatusCodes.Status403Forbidden, await Send(HttpMethods.Post, "/Api/Person/FillPlaceholderDob", Token(), body));
+            Assert.Equal(StatusCodes.Status403Forbidden, await Send(HttpMethods.Post, "/Api/Person/FillPlaceholderDob", Token("Person.Information.Modify", "Person.Security.Modify"), body));
+            Assert.Equal(0, FakeSignup.FillCalls);
+        }
+
+        [Fact]
         public async Task Control_without_a_token_a_protected_action_is_challenged()
             => Assert.Equal(StatusCodes.Status401Unauthorized, await Get("/Api/FailClosedProbe/Marked", token: null));
 
@@ -138,8 +150,13 @@ namespace KSS.Api.Tests
             public Task<ResolveForSignupResultDto> ResolveAsync(ResolveForSignupRequestDto request) =>
                 Task.FromResult(new ResolveForSignupResultDto { Result = SignupResolveResult.NotFound, NationalId = ProbeCode });
 
-            public Task<FillPlaceholderDobResultDto?> FillPlaceholderDobAsync(FillPlaceholderDobRequestDto request) =>
-                Task.FromResult<FillPlaceholderDobResultDto?>(new FillPlaceholderDobResultDto());
+            public static int FillCalls;
+
+            public Task<FillPlaceholderDobResultDto?> FillPlaceholderDobAsync(FillPlaceholderDobRequestDto request)
+            {
+                Interlocked.Increment(ref FillCalls);
+                return Task.FromResult<FillPlaceholderDobResultDto?>(new FillPlaceholderDobResultDto());
+            }
         }
     }
 

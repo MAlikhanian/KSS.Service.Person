@@ -30,11 +30,20 @@ namespace KSS.Api.Controller
             return Ok(await _service.ResolveAsync(request));
         }
 
-        /// <summary>POST /Api/Person/FillPlaceholderDob — replaces the placeholder birth date, once.</summary>
+        /// <summary>
+        /// Off until a real caller is named: the route has none, so it refuses every caller with
+        /// 403 before doing any work. The method and its service stay in place.
+        /// </summary>
+        private static readonly bool FillPlaceholderDobEnabled = false;
+
+        /// <summary>POST /Api/Person/FillPlaceholderDob — replaces the placeholder birth date, once. Currently disabled.</summary>
         [HttpPost]
         [AllowAnonymous]
         public async Task<ActionResult<FillPlaceholderDobResultDto>> FillPlaceholderDob([FromBody] FillPlaceholderDobRequestDto request)
         {
+            if (!FillPlaceholderDobEnabled)
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "ROUTE_DISABLED" });
+
             var result = await _service.FillPlaceholderDobAsync(request);
             return result == null ? NotFound(new { message = "PERSON_NOT_FOUND" }) : Ok(result);
         }

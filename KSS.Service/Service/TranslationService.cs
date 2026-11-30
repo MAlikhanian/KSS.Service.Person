@@ -10,11 +10,22 @@ namespace KSS.Service.Service
     public class TranslationService : BaseService<Translation, TranslationDto, TranslationDto, TranslationDto>, ITranslationService
     {
         private readonly ITranslationRepository _repository;
+        private readonly ITenantVisibility _tenant;
+        private static readonly Func<IReadOnlyList<Translation>, Task<Func<Translation, Guid?>>> Owner =
+            TenantReadScope.Direct<Translation>(t => t.PersonId);
 
-        public TranslationService(IMapper mapper, ITranslationRepository repository) : base(mapper, repository)
+        public TranslationService(IMapper mapper, ITranslationRepository repository, ITenantVisibility tenant) : base(mapper, repository)
         {
             _repository = repository;
+            _tenant = tenant;
         }
+
+        // ─── Reads are limited to persons the caller may see by tenancy ───
+        public override async Task<Translation> FindAsync(KSS.Helper.Model.Filter id) => (await TenantReadScope.OneAsync(_tenant, await base.FindAsync(id), Owner))!;
+        public override async Task<Translation> SingleAsync(Translation filter) => (await TenantReadScope.OneAsync(_tenant, await base.SingleAsync(filter), Owner))!;
+        public override async Task<IEnumerable<Translation>> ToListAsync() => await TenantReadScope.FilterAsync(_tenant, await base.ToListAsync(), Owner);
+        public override async Task<IEnumerable<Translation>> ToListAsync(Translation filter) => await TenantReadScope.FilterAsync(_tenant, await base.ToListAsync(filter), Owner);
+        public override async Task<IEnumerable<Translation>> ToListAsync(KSS.Helper.Model.Filter filter) => await TenantReadScope.FilterAsync(_tenant, await base.ToListAsync(filter), Owner);
 
         public override void UpdateDto(TranslationDto item, bool saveChanges = true)
         {

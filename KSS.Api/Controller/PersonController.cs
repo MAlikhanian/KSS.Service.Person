@@ -1,4 +1,5 @@
-﻿using KSS.Dto;
+﻿using KSS.Api.Authorization;
+using KSS.Dto;
 using KSS.Helper.CustomAttribute;
 using KSS.Entity;
 using KSS.Service.IService;
@@ -20,9 +21,12 @@ namespace KSS.Api.Controller
 
         /// <summary>GET /Api/Person/Count — scalar total persons. Powers the dashboard tile.</summary>
         [HttpGet]
-        public async Task<ActionResult<PersonCountDto>> Count()
+        [SignedInAllowed("an unrestricted caller gets the estate total; anyone else their tenant-visible count")]
+        public async Task<ActionResult<PersonCountDto>> Count([FromServices] ITenantVisibility tenant)
         {
-            var total = await _personService.CountAsync();
+            var total = await tenant.IsUnrestrictedAsync()
+                ? await _personService.CountAsync()
+                : (await tenant.VisiblePersonIdsAsync()).Count;
             return Ok(new PersonCountDto { Count = total });
         }
 
@@ -35,7 +39,7 @@ namespace KSS.Api.Controller
         /// skips this action name).
         /// </summary>
         [HttpGet]
-        [Authorize]
+        [HasPermission("Person.Security.Read")]
         public async Task<ActionResult<PersonCreatorUserIdsDto>> CreatorUserIds()
         {
             // Call the dedicated bypass-access service method — using
@@ -46,7 +50,7 @@ namespace KSS.Api.Controller
         }
 
         [HttpPost]
-        [AllowAnonymous]
+        [AllowAnonymous] // edge-deny until the Auth service token ships; then [ServiceOnly("auth")]
         public async Task<ActionResult<PersonDto>> AddWithTranslation([FromBody] CreatePersonWithTranslationDto request)
         {
             if (!ModelState.IsValid)
@@ -86,6 +90,7 @@ namespace KSS.Api.Controller
         /// Profile details remain access-protected via the other endpoints.
         /// </summary>
         [HttpGet]
+        [SignedInAllowed("the service limits it to TenantVisiblePersonIdsAsync")]
         public async Task<ActionResult<IEnumerable<PersonDirectoryDto>>> Directory()
         {
             var data = await _personService.ListDirectoryAsync();
@@ -98,6 +103,7 @@ namespace KSS.Api.Controller
         /// selected or the caller isn't assigned to it. Used by Cash Advance pickers.
         /// </summary>
         [HttpGet]
+        [SignedInAllowed("the service requires the caller to be a member of the active company")]
         public async Task<ActionResult<IEnumerable<PersonDirectoryDto>>> DirectoryByCompany()
         {
             var data = await _personService.ListDirectoryByCompanyAsync();
@@ -112,6 +118,7 @@ namespace KSS.Api.Controller
         /// report to aggregate brokerage personnel by their work-experience role.
         /// </summary>
         [HttpGet]
+        [SignedInAllowed("the service limits it to TenantVisiblePersonIdsAsync")]
         public async Task<ActionResult<IEnumerable<EmploymentDirectoryDto>>> Employments()
         {
             var data = await _personService.ListEmploymentsAsync();
@@ -124,6 +131,7 @@ namespace KSS.Api.Controller
         /// report for age/gender distributions.
         /// </summary>
         [HttpGet]
+        [SignedInAllowed("the service limits it to TenantVisiblePersonIdsAsync")]
         public async Task<ActionResult<IEnumerable<PersonDemographicsDto>>> Demographics()
         {
             var data = await _personService.ListDemographicsAsync();
@@ -139,6 +147,7 @@ namespace KSS.Api.Controller
         /// name + national code in the topbar.
         /// </summary>
         [HttpGet]
+        [SignedInAllowed("self: the caller's own person")]
         public async Task<ActionResult<PersonDirectoryDto>> Me()
         {
             var data = await _personService.GetSelfAsync();
@@ -153,9 +162,11 @@ namespace KSS.Api.Controller
         /// related-party / board-representative names without pulling the full
         /// directory. Bypasses the section permission gate (action name not
         /// mapped in PermissionAuthorizationFilter) like Directory; auth is
-        /// still required.
+        /// still required. The national ID is filled only for callers holding a
+        /// case permission (NationalIdDisclosure); everyone else gets it empty.
         /// </summary>
         [HttpPost]
+        [SignedInAllowed("names for given ids; the national ID only with a case permission (NationalIdDisclosure)")]
         public async Task<ActionResult<IEnumerable<PersonNameDto>>> Names([FromBody] PersonNamesRequestDto request)
         {
             var data = await _personService.GetNamesByIdsAsync(request.Ids, request.LanguageId);

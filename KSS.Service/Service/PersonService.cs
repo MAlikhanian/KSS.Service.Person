@@ -536,6 +536,10 @@ namespace KSS.Service.Service
                 .GroupBy(t => t.PersonId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
+            // The national ID goes only to callers holding a case permission; the
+            // names are returned either way.
+            var includeNationalId = KSS.Helper.Authorization.NationalIdDisclosure.MayRead(_httpContextAccessor?.HttpContext?.User);
+
             return persons
                 .Select(p =>
                 {
@@ -544,7 +548,7 @@ namespace KSS.Service.Service
                     return new PersonNameDto
                     {
                         Id = p.Id,
-                        NationalId = p.NationalId ?? string.Empty,
+                        NationalId = includeNationalId ? p.NationalId ?? string.Empty : string.Empty,
                         FirstName = tr?.FirstName ?? string.Empty,
                         LastName = tr?.LastName ?? string.Empty,
                     };

@@ -36,9 +36,9 @@ namespace KSS.Api.Tests
     {
         private const string InformationModify = "Person.Information.Modify";
         private const string CallerHeader = "X-Test-Permissions";
-        private static readonly Guid CompanyId = Guid.Parse("00000000-0000-0000-0000-0000000000c1");
-        private static readonly Guid PersonId = Guid.Parse("00000000-0000-0000-0000-0000000000a1");
-        private static readonly Guid CallerId = Guid.Parse("00000000-0000-0000-0000-0000000000f1");
+        private static readonly Guid CompanyId = Guid.Parse("00000000-0000-0000-0000-e0e0000000c1");
+        private static readonly Guid PersonId = Guid.Parse("00000000-0000-0000-0000-e0e0000000a1");
+        private static readonly Guid CallerId = Guid.Parse("00000000-0000-0000-0000-e0e0000000f1");
 
         // ── The attribute is present and exact ──────────────────────────────────
 
@@ -110,6 +110,42 @@ namespace KSS.Api.Tests
             Assert.Contains("Remove", repo.Calls);
         }
 
+        // ── The target-company check: a holder who is not a member of the company is refused ──
+
+        [Fact]
+        public async Task Assign_holder_outside_the_target_company_403_and_no_row_written()
+        {
+            var repo = RecordingRepository.Create(existingRow: false);
+            var status = await Send(repo, "Api/CompanyPerson/Assign", AssignBody, InformationModify, managesTarget: false);
+            Assert.Equal(StatusCodes.Status403Forbidden, status);
+            Assert.Empty(repo.Calls);
+        }
+
+        [Fact]
+        public async Task Unassign_holder_outside_the_target_company_403_and_no_row_removed()
+        {
+            var repo = RecordingRepository.Create(existingRow: true);
+            var status = await Send(repo, $"Api/CompanyPerson/Unassign/{CompanyId}/{PersonId}", null, InformationModify, managesTarget: false);
+            Assert.Equal(StatusCodes.Status403Forbidden, status);
+            Assert.Empty(repo.Calls);
+        }
+
+        [Fact]
+        public async Task Unassign_self_from_a_company_needs_no_management_right()
+        {
+            var repo = RecordingRepository.Create(existingRow: true);
+            var status = await Send(repo, $"Api/CompanyPerson/Unassign/{CompanyId}/{CallerId}", null, InformationModify, managesTarget: false);
+            Assert.Equal(StatusCodes.Status204NoContent, status);
+            Assert.Contains("Remove", repo.Calls);
+        }
+
+        private sealed class FixedGuard : ICompanyManagementGuard
+        {
+            private readonly bool _allowed;
+            public FixedGuard(bool allowed) => _allowed = allowed;
+            public Task<bool> CanManageAsync(Guid companyId) => Task.FromResult(_allowed);
+        }
+
         // ── Control: an unauthenticated request is challenged, not forbidden ─────
 
         [Fact]
@@ -127,7 +163,11 @@ namespace KSS.Api.Tests
         private static string AssignBody => $"{{\"companyId\":\"{CompanyId}\",\"personId\":\"{PersonId}\"}}";
 
         /// <param name="permissions">null = no credentials; "" = authenticated with no permission claim.</param>
-        private static async Task<int> Send(RecordingRepository repo, string path, string? body, string? permissions)
+        private static Task<int> Send(RecordingRepository repo, string path, string? body, string? permissions)
+            => Send(repo, path, body, permissions, managesTarget: true);
+
+        /// <param name="managesTarget">Whether the caller passes the target-company check (member of it, or SuperAdmin).</param>
+        private static async Task<int> Send(RecordingRepository repo, string path, string? body, string? permissions, bool managesTarget)
         {
             var services = new ServiceCollection();
             services.AddLogging();
@@ -148,6 +188,7 @@ namespace KSS.Api.Tests
             services.AddSingleton<ICompanyPersonRepository>((ICompanyPersonRepository)(object)repo);
             services.AddSingleton<IMapper>(NullMapper.Create());
             services.AddScoped<ICompanyPersonService, CompanyPersonService>();
+            services.AddSingleton<ICompanyManagementGuard>(new FixedGuard(managesTarget));
 
             await using var sp = services.BuildServiceProvider();
             var app = new ApplicationBuilder(sp);

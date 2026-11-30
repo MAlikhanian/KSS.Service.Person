@@ -72,6 +72,8 @@ namespace KSS.Api
             serviceCollection.AddControllers(options =>
                 {
                     options.Filters.Add<Asset.DbExceptionFilter>();
+                    // Fail-closed: an action runs only if it is mapped or explicitly marked.
+                    options.Filters.Add<Filters.FailClosedAuthorizationFilter>();
                 })
                 .AddJsonOptions(options =>
                 {

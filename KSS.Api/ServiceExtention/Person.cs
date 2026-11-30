@@ -147,6 +147,10 @@ namespace KSS.Api.ServiceExtention
             services.AddScoped<IRoleAccessService, RoleAccessService>();
             services.AddScoped<ICompanyPersonRepository, CompanyPersonRepository>();
             services.AddScoped<ICompanyPersonService, CompanyPersonService>();
+            services.AddScoped<ICompanyMembersReadGuard, CompanyMembersReadGuard>();
+            services.AddScoped<TenantVisibility>();
+            services.AddScoped<ITenantVisibility>(sp => sp.GetRequiredService<TenantVisibility>());
+            services.AddScoped<ICompanyManagementGuard>(sp => sp.GetRequiredService<TenantVisibility>());
             services.AddScoped<ICurrentCompany, CurrentCompany>();
 
             // Required so PersonService and MainDbContext can read JWT claims for the caller.

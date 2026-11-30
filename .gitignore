@@ -374,3 +374,6 @@ nuget.config
 # Database scripts live in the private KSS.Database repo
 /database/
 /acc.sql
+
+# Agent working notes: local only, never in this public repository
+/CLAUDE.md

@@ -1,3 +1,4 @@
+using KSS.Api.Authorization;
 using System.Security.Claims;
 using KSS.Dto;
 using KSS.Helper;
@@ -25,6 +26,7 @@ namespace KSS.Api.Controller
 
         /// <summary>GET /Api/Access/ByOwner/{personId} — list grants given out by personId, one entry per grantee.</summary>
         [HttpGet("{personId}")]
+        [SignedInAllowed("body checks the caller's Access level on the subject")]
         public async Task<ActionResult<List<AccessGrantSummaryDto>>> ByOwner(Guid personId)
         {
             var caller = GetCallerPersonId();
@@ -43,6 +45,7 @@ namespace KSS.Api.Controller
 
         /// <summary>POST /Api/Access/Grant — upsert a grant (3 section levels) for a (personId, grantedToPersonId) pair.</summary>
         [HttpPost]
+        [SignedInAllowed("body checks the caller's Access level on the subject")]
         public async Task<ActionResult> Grant([FromBody] AccessGrantDto dto)
         {
             var caller = GetCallerPersonId();
@@ -52,6 +55,7 @@ namespace KSS.Api.Controller
 
         /// <summary>POST /Api/Access/RevokeByPair/{personId}/{grantedToPersonId} — owner-only revoke of all rows for the pair.</summary>
         [HttpPost("{personId}/{grantedToPersonId}")]
+        [SignedInAllowed("body checks the caller's Access level on the subject")]
         public async Task<ActionResult> RevokeByPair(Guid personId, Guid grantedToPersonId)
         {
             var caller = GetCallerPersonId();
@@ -61,6 +65,7 @@ namespace KSS.Api.Controller
 
         /// <summary>GET /Api/Access/MyLevels/{personId} — caller's per-section levels for personId.</summary>
         [HttpGet("{personId}")]
+        [SignedInAllowed("returns only the caller's own levels")]
         public async Task<ActionResult<AccessLevelsDto>> MyLevels(Guid personId)
         {
             var levels = await _service.GetLevelsAsync(personId, GetCallerPersonId());

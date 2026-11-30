@@ -1,3 +1,4 @@
+using KSS.Api.Authorization;
 using System.Security.Claims;
 using KSS.Dto;
 using KSS.Helper;
@@ -27,6 +28,7 @@ namespace KSS.Api.Controller
 
         /// <summary>GET /Api/RoleAccess/ByPerson/{personId} — per-person + global role grants visible on this person's page.</summary>
         [HttpGet("{personId}")]
+        [SignedInAllowed("body checks the caller's Access level on the subject")]
         public async Task<ActionResult<List<RoleAccessGrantSummaryDto>>> ByPerson(Guid personId)
         {
             var caller = GetCallerPersonId();
@@ -41,8 +43,9 @@ namespace KSS.Api.Controller
             return Ok(data);
         }
 
-        /// <summary>GET /Api/RoleAccess/All — every role grant in the system. Admin-only via permission filter.</summary>
+        /// <summary>GET /Api/RoleAccess/All — every role grant in the system. Requires Person.Security.Read.</summary>
         [HttpGet]
+        [HasPermission("Person.Security.Read")]
         public async Task<ActionResult<List<RoleAccessGrantSummaryDto>>> All()
         {
             var data = await _service.ListAllGrantsAsync();
@@ -51,6 +54,7 @@ namespace KSS.Api.Controller
 
         /// <summary>POST /Api/RoleAccess/Grant — upsert a role grant (4 section levels) for (personId|null, grantedToRoleId).</summary>
         [HttpPost]
+        [SignedInAllowed("body checks the caller's Access level on the subject")]
         public async Task<ActionResult> Grant([FromBody] RoleAccessGrantDto dto)
         {
             var caller = GetCallerPersonId();
@@ -60,6 +64,7 @@ namespace KSS.Api.Controller
 
         /// <summary>POST /Api/RoleAccess/RevokeByPair — owner/admin revoke for the (personId|null, grantedToRoleId) pair.</summary>
         [HttpPost]
+        [SignedInAllowed("body checks the caller's Access level on the subject")]
         public async Task<ActionResult> RevokeByPair([FromQuery] Guid? personId, [FromQuery] Guid grantedToRoleId)
         {
             var caller = GetCallerPersonId();

@@ -42,13 +42,16 @@ namespace KSS.Api.Authorization
     }
 
     /// <summary>
-    /// Only a service token carrying the claim svc = <see cref="Service"/>. Not yet used on a
-    /// route: it needs the issuing side's service token first.
+    /// Only a service token carrying the claim svc = <see cref="Service"/>. Enforced only while
+    /// ServiceAuth:Enabled is true; until then the route keeps its current access.
     /// </summary>
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class, Inherited = true)]
     public sealed class ServiceOnlyAttribute : AccessMarkAttribute
     {
         public const string ClaimType = "svc";
+
+        /// <summary>A caller name no token can carry: the route refuses every caller once service tokens are on.</summary>
+        public const string NoCaller = "-no-caller-";
 
         public ServiceOnlyAttribute(string service) : base("service-to-service: " + service) => Service = service;
 

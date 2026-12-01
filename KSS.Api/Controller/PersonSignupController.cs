@@ -1,3 +1,4 @@
+using KSS.Api.Authorization;
 using KSS.Dto;
 using KSS.Service.IService;
 using Microsoft.AspNetCore.Authorization;
@@ -25,6 +26,7 @@ namespace KSS.Api.Controller
         /// <summary>POST /Api/Person/ResolveForSignup — read only: link to an existing person or create one.</summary>
         [HttpPost]
         [AllowAnonymous]
+        [ServiceOnly("auth")]
         public async Task<ActionResult<ResolveForSignupResultDto>> ResolveForSignup([FromBody] ResolveForSignupRequestDto request)
         {
             return Ok(await _service.ResolveAsync(request));
@@ -39,6 +41,7 @@ namespace KSS.Api.Controller
         /// <summary>POST /Api/Person/FillPlaceholderDob — replaces the placeholder birth date, once. Currently disabled.</summary>
         [HttpPost]
         [AllowAnonymous]
+        [ServiceOnly(ServiceOnlyAttribute.NoCaller)]
         public async Task<ActionResult<FillPlaceholderDobResultDto>> FillPlaceholderDob([FromBody] FillPlaceholderDobRequestDto request)
         {
             if (!FillPlaceholderDobEnabled)

@@ -77,14 +77,17 @@ namespace KSS.Api.Tests
         }
 
         [Theory]
-        [InlineData(typeof(PersonController), "AddWithTranslation")]
-        [InlineData(typeof(PersonSignupController), "ResolveForSignup")]
-        [InlineData(typeof(PersonSignupController), "FillPlaceholderDob")]
-        public void Regression_the_signup_routes_stay_reachable_without_a_token(Type controller, string action)
+        [InlineData(typeof(PersonController), "AddWithTranslation", "auth")]
+        [InlineData(typeof(PersonSignupController), "ResolveForSignup", "auth")]
+        [InlineData(typeof(PersonSignupController), "FillPlaceholderDob", ServiceOnlyAttribute.NoCaller)]
+        public void The_signup_routes_are_service_only_and_keep_AllowAnonymous_for_the_user_middleware(Type controller, string action, string service)
         {
+            // Reachability without a token while service tokens are off, and the full refusal matrix
+            // once on, are proven through the real Startup in StartupServiceAuthTests.
             var m = controller.GetMethod(action)!;
-            Assert.Equal(Rule.Anonymous, FailClosedAuthorizationFilter.Classify(controller, m, action));
-            Assert.True(FailClosedAuthorizationFilter.IsAllowed(Rule.Anonymous, controller, m, new ClaimsPrincipal(new ClaimsIdentity())));
+            Assert.Equal(Rule.Service, FailClosedAuthorizationFilter.Classify(controller, m, action));
+            Assert.Equal(service, m.GetCustomAttribute<ServiceOnlyAttribute>()!.Service);
+            Assert.NotNull(m.GetCustomAttribute<Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute>());
         }
 
         [Theory]

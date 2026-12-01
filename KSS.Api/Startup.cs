@@ -30,6 +30,10 @@ namespace KSS.Api
 
             negotiate = string.Equals(authenticationType, "Negotiate", StringComparison.OrdinalIgnoreCase);
 
+            // Service-to-service tokens (ES256, public keys only). Inert while ServiceAuth:Enabled is false.
+            var serviceAuth = KSS.Api.Authorization.ServiceAuthOptions.FromConfiguration(Configuration);
+            serviceCollection.AddSingleton(serviceAuth);
+
             // Get JWT secret from configuration (appsettings.json or environment variables)
             // Environment variables take precedence: JWT_SECRET or TokenSetting__JwtSecret
             string? jwtSecret = Configuration["JWT_SECRET"] 
@@ -60,11 +64,15 @@ namespace KSS.Api
                     {
                         ValidateIssuerSigningKey = true,
                         IssuerSigningKey = new SymmetricSecurityKey(key),
+                        // With service tokens on, user tokens are pinned to HS256 so no other algorithm is ever tried.
+                        ValidAlgorithms = serviceAuth.Enabled ? new[] { SecurityAlgorithms.HmacSha256 } : null,
                         ValidateIssuer = false,
                         ValidateAudience = false
                     };
                 });
             }
+
+            KSS.Api.Authorization.ServiceAuthExtensions.AddServiceToken(serviceCollection.AddAuthentication(), serviceAuth);
 
             serviceCollection.AddWindowsService();
             serviceCollection.AddHostedService<ApiService>();

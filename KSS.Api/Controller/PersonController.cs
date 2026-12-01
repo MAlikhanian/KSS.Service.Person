@@ -50,7 +50,8 @@ namespace KSS.Api.Controller
         }
 
         [HttpPost]
-        [AllowAnonymous] // edge-deny until the Auth service token ships; then [ServiceOnly("auth")]
+        [AllowAnonymous] // the user middleware never challenges; the service token is enforced by [ServiceOnly]
+        [ServiceOnly("auth")]
         public async Task<ActionResult<PersonDto>> AddWithTranslation([FromBody] CreatePersonWithTranslationDto request)
         {
             if (!ModelState.IsValid)

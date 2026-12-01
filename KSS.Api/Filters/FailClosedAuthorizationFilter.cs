@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Claims;
 using KSS.Api.Authorization;
 using KSS.Helper.CustomAttribute;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -48,28 +49,74 @@ namespace KSS.Api.Filters
         public enum Rule { Anonymous, Service, SignedIn, ExplicitPermission, CodeTableRead, CodeTableWrite, PermissionGroup, Unmarked }
 
         private readonly ILogger<FailClosedAuthorizationFilter> _logger;
+        private readonly ServiceAuthOptions _serviceAuth;
 
-        public FailClosedAuthorizationFilter(ILogger<FailClosedAuthorizationFilter> logger) => _logger = logger;
-
-        public Task OnAuthorizationAsync(AuthorizationFilterContext context)
+        public FailClosedAuthorizationFilter(ILogger<FailClosedAuthorizationFilter> logger, ServiceAuthOptions? serviceAuth = null)
         {
-            if (context.ActionDescriptor is not ControllerActionDescriptor action) return Task.CompletedTask;
+            _logger = logger;
+            _serviceAuth = serviceAuth ?? new ServiceAuthOptions();
+        }
+
+        public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
+        {
+            if (context.ActionDescriptor is not ControllerActionDescriptor action) return;
 
             var rule = Classify(action.ControllerTypeInfo, action.MethodInfo, action.ActionName);
+            if (rule == Rule.Service)
+            {
+                await AuthorizeServiceAsync(context, action);
+                return;
+            }
             if (!IsAllowed(rule, action.ControllerTypeInfo, action.MethodInfo, context.HttpContext.User))
             {
                 _logger.LogWarning("FailClosed deny {Controller}.{Action} rule={Rule}",
                     action.ControllerName, action.ActionName, rule);
                 context.Result = new ForbidResult();
             }
-            return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// A [ServiceOnly] action. While service tokens are off it keeps its current access (the
+        /// route also carries [AllowAnonymous], so the user middleware never challenges it). Once
+        /// on: no valid service token is 401, a valid token for another caller is 403. The token
+        /// itself is never logged.
+        /// </summary>
+        private async Task AuthorizeServiceAsync(AuthorizationFilterContext context, ControllerActionDescriptor action)
+        {
+            if (!_serviceAuth.Enabled) return;
+
+            var mark = action.MethodInfo.GetCustomAttribute<ServiceOnlyAttribute>(true)
+                       ?? action.ControllerTypeInfo.GetCustomAttribute<ServiceOnlyAttribute>(true)!;
+            if (mark.Service == ServiceOnlyAttribute.NoCaller)
+            {
+                Refuse(context, action, StatusCodes.Status403Forbidden, "no-caller", kid: null);
+                return;
+            }
+
+            var result = await context.HttpContext.AuthenticateAsync(ServiceAuthOptions.Scheme);
+            if (!result.Succeeded)
+            {
+                Refuse(context, action, StatusCodes.Status401Unauthorized, ServiceAuthOptions.ReasonOf(result), kid: null);
+                return;
+            }
+            if (!result.Principal!.HasClaim(ServiceOnlyAttribute.ClaimType, mark.Service))
+                Refuse(context, action, StatusCodes.Status403Forbidden, "wrong-svc", kid: result.Principal.FindFirst("kid")?.Value);
+        }
+
+        private void Refuse(AuthorizationFilterContext context, ControllerActionDescriptor action, int status, string reason, string? kid)
+        {
+            _logger.LogWarning("ServiceOnly deny {Controller}.{Action} status={Status} reason={Reason} kid={Kid}",
+                action.ControllerName, action.ActionName, status, reason, kid ?? "-");
+            context.Result = new StatusCodeResult(status);
         }
 
         /// <summary>Which allow-list rule covers the action, from its attributes alone. Pure, for the reflection test.</summary>
         public static Rule Classify(Type controller, MethodInfo method, string actionName)
         {
-            if (Has<AllowAnonymousAttribute>(controller, method)) return Rule.Anonymous;
+            // [ServiceOnly] first: the [AllowAnonymous] that keeps the user middleware quiet on a
+            // service route must never bypass the service check.
             if (Has<ServiceOnlyAttribute>(controller, method)) return Rule.Service;
+            if (Has<AllowAnonymousAttribute>(controller, method)) return Rule.Anonymous;
             if (Has<SignedInAllowedAttribute>(controller, method) || Has<OwnTenantAttribute>(controller, method)) return Rule.SignedIn;
             if (method.GetCustomAttributes<HasPermissionAttribute>(inherit: true).Any()) return Rule.ExplicitPermission;
 
